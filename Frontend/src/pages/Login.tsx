@@ -70,10 +70,6 @@ const Login: React.FC = () => {
           </div>
           <h1 className="text-4xl font-bold font-headline text-on-surface tracking-tight mb-2">Vulnix</h1>
           <p className="text-outline text-sm">Security Intelligence Platform</p>
-          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20">
-            <span className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span>
-            <span className="text-primary text-[10px] font-bold font-headline tracking-widest uppercase">Quantum Observer v1.0</span>
-          </div>
         </div>
 
         {/* Login card */}

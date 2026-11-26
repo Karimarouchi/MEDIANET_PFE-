@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installation locale du projet Vulnix : lance le CLI copié dans demo-video-vulnix/tools,
+# sans repli sur "npx --yes" (aucun téléchargement automatique).
+DIR="$(cd "$(dirname "$0")" && pwd -P)"
+exec node "$DIR/../../../../demo-video-vulnix/tools/huashu-motion/cli/om.js" "$@"
