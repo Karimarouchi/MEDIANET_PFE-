@@ -2477,12 +2477,17 @@ const Vulnerabilities: React.FC = () => {
         const type = findingType(selected);
         const cat = findingCategory(type);
         const isPackageBased = type === 'CVE' || type === 'GHSA';
+        // The fix button lives in a footer outside the scrolling body, so it stays visible without scrolling.
+        const canAutoFix = isPackageBased && !!(selected.fixedVersion || chefPolicyVersion)
+          && !!extractRepoFullName(currentScan?.repoUrl ?? '', currentScan?.gitProvider);
+        const otherGroupIds = selectedGroup.filter(c => c.id !== selected.id).map(c => c.canonicalId || c.cveId);
         return (
           <aside className="hidden lg:block w-[380px] shrink-0 p-4 self-start sticky top-24">
-            <div className="glass-panel rounded-2xl border border-outline-variant/[0.2] shadow-2xl shadow-primary/10 overflow-hidden backdrop-blur-xl">
+            {/* Height capped to the window (top-24 + padding = 8rem): the body scrolls, the fix footer stays on screen */}
+            <div className="glass-panel rounded-2xl border border-outline-variant/[0.2] shadow-2xl shadow-primary/10 overflow-hidden backdrop-blur-xl flex flex-col max-h-[calc(100vh-8rem)]">
 
               {/* Card header */}
-              <div className={`px-5 pt-5 pb-4 border-b border-outline-variant/[0.1] bg-surface-container-highest/30`}>
+              <div className={`shrink-0 px-5 pt-5 pb-4 border-b border-outline-variant/[0.1] bg-surface-container-highest/30`}>
                 <div className="flex items-center gap-2 mb-3 flex-wrap">
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border border-outline-variant/[0.15] ${cat.color}`}>
                     <span className="material-symbols-outlined text-xs">{cat.icon}</span>
@@ -2610,7 +2615,7 @@ const Vulnerabilities: React.FC = () => {
               </div>
 
               {/* Scrollable card body */}
-              <div className="overflow-y-auto custom-scrollbar max-h-[calc(100vh-18rem)] flex flex-col gap-5 p-5">
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col gap-5 p-5">
 
                 {/* Detail rows — Q2: Version → Fixed In → Source → Priorité */}
                 <div className={`rounded-xl border ${detailBorderColor(selected.severity)} bg-surface-container-highest/30 p-4 space-y-3`}>
@@ -3097,7 +3102,7 @@ const Vulnerabilities: React.FC = () => {
                 )}
 
                 {/* ── Auto-fix button ── dependency CVEs with Fixed In OR chef policy */}
-                {isPackageBased && (selected.fixedVersion || chefPolicyVersion) && extractRepoFullName(currentScan?.repoUrl ?? '', currentScan?.gitProvider) && (
+                {canAutoFix && (
                   <div className="space-y-2 pt-1">
                     <h4 className="text-[10px] font-bold font-headline text-slate-400 uppercase tracking-widest">Correctif automatique</h4>
                     {chefPolicyVersion && (
@@ -3113,68 +3118,73 @@ const Vulnerabilities: React.FC = () => {
                         <span className="material-symbols-outlined text-sm text-primary shrink-0 mt-0.5">auto_awesome</span>
                         <div>
                           <p className="font-semibold text-primary">Même paquet — {groupCount} failles distinctes</p>
-                          <p className="text-slate-500 mt-0.5 leading-relaxed">
-                            Un bump de version corrige aussi : {selectedGroup.filter(c => c.id !== selected.id).map(c => c.canonicalId || c.cveId).join(', ')}
+                          <p className="text-slate-500 mt-0.5 leading-relaxed" title={otherGroupIds.join(', ')}>
+                            Un bump de version corrige aussi : {otherGroupIds.slice(0, 5).join(', ')}
+                            {otherGroupIds.length > 5 && ` et ${otherGroupIds.length - 5} autres`}
                           </p>
                         </div>
                       </div>
-                    )}
-                    {fixError && (
-                      <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-error/10 border border-error/20 text-error text-xs">
-                        <span className="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
-                        <span className="break-words">{fixError}</span>
-                      </div>
-                    )}
-                    {applySuccess && !applySuccess.startsWith('http') && !fixedCveIds.has(selected.id) && (
-                      <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
-                        <span className="material-symbols-outlined text-sm shrink-0 mt-0.5">hourglass_top</span>
-                        <span className="break-words">{applySuccess}</span>
-                      </div>
-                    )}
-                    {fixedCveIds.has(selected.id) ? (
-                      /* ── Already fixed state ── */
-                      <div className="flex flex-col gap-2">
-                        <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-400 text-sm font-semibold">
-                          <span className="material-symbols-outlined text-base">check_circle</span>
-                          {groupCount > 1 ? `${groupCount} CVEs déjà corrigés` : 'Déjà corrigé'}
-                        </div>
-                        {applySuccess?.startsWith('http') && (
-                          <a
-                            href={applySuccess}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-2 w-full px-4 py-2 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-semibold hover:bg-primary/20 transition-all"
-                          >
-                            <span className="material-symbols-outlined text-sm">open_in_new</span>
-                            Voir le commit sur GitHub
-                          </a>
-                        )}
-                        <p className="text-[10px] text-slate-500 text-center">
-                          {selected.packageName} a été mis à jour vers {groupMaxFix || (selected.fixedVersion ?? '').split(/[,;]/)[0].trim()} via commit
-                        </p>
-                      </div>
-                    ) : (
-                      /* ── Normal fix button ── */
-                      <>
-                        <button
-                          onClick={() => handleRequestFix(selected)}
-                          disabled={fixLoading}
-                          className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl bg-primary/10 border border-primary/30 text-primary text-sm font-semibold hover:bg-primary/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {fixLoading
-                            ? <><span className="material-symbols-outlined text-base animate-spin">progress_activity</span> Génération du correctif...</>
-                            : <><span className="material-symbols-outlined text-base">auto_fix_high</span> {groupCount > 1 ? `Corriger automatiquement ${groupCount} CVEs` : 'Corriger automatiquement'}</>
-                          }
-                        </button>
-                        <p className="text-[10px] text-slate-500 text-center">
-                          Génère un diff pour mettre à jour {selected.packageName} vers {groupMaxFix || (selected.fixedVersion ?? '').split(/[,;]/)[0].trim()}
-                        </p>
-                      </>
                     )}
                   </div>
                 )}
 
               </div>
+              {canAutoFix && (
+                <div className="shrink-0 px-5 py-4 border-t border-outline-variant/[0.1] bg-surface-container-highest/30 space-y-2">
+                {fixError && (
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-error/10 border border-error/20 text-error text-xs">
+                    <span className="material-symbols-outlined text-sm shrink-0 mt-0.5">error</span>
+                    <span className="break-words">{fixError}</span>
+                  </div>
+                )}
+                {applySuccess && !applySuccess.startsWith('http') && !fixedCveIds.has(selected.id) && (
+                  <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
+                    <span className="material-symbols-outlined text-sm shrink-0 mt-0.5">hourglass_top</span>
+                    <span className="break-words">{applySuccess}</span>
+                  </div>
+                )}
+                {fixedCveIds.has(selected.id) ? (
+                  /* ── Already fixed state ── */
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-400 text-sm font-semibold">
+                      <span className="material-symbols-outlined text-base">check_circle</span>
+                      {groupCount > 1 ? `${groupCount} CVEs déjà corrigés` : 'Déjà corrigé'}
+                    </div>
+                    {applySuccess?.startsWith('http') && (
+                      <a
+                        href={applySuccess}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-center gap-2 w-full px-4 py-2 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-semibold hover:bg-primary/20 transition-all"
+                      >
+                        <span className="material-symbols-outlined text-sm">open_in_new</span>
+                        Voir le commit sur GitHub
+                      </a>
+                    )}
+                    <p className="text-[10px] text-slate-500 text-center">
+                      {selected.packageName} a été mis à jour vers {groupMaxFix || (selected.fixedVersion ?? '').split(/[,;]/)[0].trim()} via commit
+                    </p>
+                  </div>
+                ) : (
+                  /* ── Normal fix button ── */
+                  <>
+                    <button
+                      onClick={() => handleRequestFix(selected)}
+                      disabled={fixLoading}
+                      className="flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl bg-primary/10 border border-primary/30 text-primary text-sm font-semibold hover:bg-primary/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {fixLoading
+                        ? <><span className="material-symbols-outlined text-base animate-spin">progress_activity</span> Génération du correctif...</>
+                        : <><span className="material-symbols-outlined text-base">auto_fix_high</span> {groupCount > 1 ? `Corriger automatiquement ${groupCount} CVEs` : 'Corriger automatiquement'}</>
+                      }
+                    </button>
+                    <p className="text-[10px] text-slate-500 text-center">
+                      Génère un diff pour mettre à jour {selected.packageName} vers {groupMaxFix || (selected.fixedVersion ?? '').split(/[,;]/)[0].trim()}
+                    </p>
+                  </>
+                )}
+                </div>
+              )}
             </div>
           </aside>
         );
